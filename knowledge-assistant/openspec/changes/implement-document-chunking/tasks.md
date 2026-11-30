@@ -20,9 +20,9 @@
 
 ## 4. 集成验证与项目文档
 
-- [ ] 4.1 在项目根目录执行 `python -m pytest -v`，验证全部测试通过且 document-parsing 相关用例无回归。
-- [ ] 4.2 新增 `backend/modules/chunk/README.md`：说明模块职责、`Chunk` 字段语义（含 document_id 暂用文件名、page_start/page_end 恒相等的当前限制）、默认参数与配置规则、调用示例和异常说明；通过按文档示例实际调用 `chunk_document()` 验证说明与接口一致。
-- [ ] 4.3 更新项目 `README.md`：把文档分块移入已完成项，补充模块结构、用法示例和测试命令；通过按 README 步骤执行测试命令验证可复现。
+- [x] 4.1 在项目根目录执行 `python -m pytest -v`，验证全部测试通过且 document-parsing 相关用例无回归。
+- [x] 4.2 新增 `backend/modules/chunk/README.md`：说明模块职责、`Chunk` 字段语义（含 document_id 暂用文件名、page_start/page_end 恒相等的当前限制）、默认参数与配置规则、调用示例和异常说明；通过按文档示例实际调用 `chunk_document()` 验证说明与接口一致。
+- [x] 4.3 更新项目 `README.md`：把文档分块移入已完成项，补充模块结构、用法示例和测试命令；通过按 README 步骤执行测试命令验证可复现。
 
 ## Workflow follow-up
 

@@ -15,9 +15,17 @@
 - 导出 UTF-8 TXT 和 JSON
 - 通过统一入口按文件类型完成解析与导出
 
+已完成文档分块（Chunk）模块的基础实现：
+
+- PDF（按页）和 Markdown（按节）解析结果的统一分块
+- 结构感知的递归切分：自然段 → 句子 → 长度兜底
+- 段内短片段合并、末尾短残余并回、相邻块 Overlap
+- 空白页和只有标题行的节自动跳过
+- 每个块保留标题路径、来源段范围和段内偏移，可追溯到清洗后文本
+- 分块结果确定性输出，并提供独立校验函数
+
 当前尚未实现：
 
-- 文本分块（Chunk）
 - Embedding
 - PostgreSQL / pgvector 向量存储
 - 向量检索、RAG 问答和引用展示
@@ -45,12 +53,21 @@ knowledge-assistant/
 │   │       ├── exporters.py
 │   │       ├── pipeline.py
 │   │       └── README.md
+│   ├── modules/
+│   │   └── chunk/
+│   │       ├── __init__.py
+│   │       ├── models.py
+│   │       ├── chunker.py
+│   │       ├── validator.py
+│   │       └── README.md
 │   └── requirements.txt
 ├── database/
 ├── docs/
 ├── frontend/
 ├── openspec/
 ├── output/
+├── scripts/
+│   └── test_parser.py
 ├── tests/
 └── README.md
 ```
@@ -88,6 +105,38 @@ print(f"TXT：{output_files['txt']}")
 
 只处理 PDF 时也可以使用 `process_pdf()`，行为与 `process_document()` 的 PDF 分支一致。
 
+## 使用文档分块功能
+
+`chunk_document()` 将解析结果分块为知识块列表，PDF 和 Markdown 通用。在项目根目录创建或运行 Python 脚本：
+
+```python
+from backend.app.document_parser.markdown_parser import extract_markdown_content
+from backend.modules.chunk.chunker import chunk_document
+from backend.modules.chunk.models import ChunkConfig
+
+document = extract_markdown_content("笔记.md")  # PDF 使用 extract_pdf_content
+chunks = chunk_document(document)  # 缺省配置：600/100/150/800，单位字符
+
+# 或自定义配置
+chunks = chunk_document(document, ChunkConfig(chunk_size=600, chunk_overlap=100))
+
+print(f"块数量：{len(chunks)}")
+for chunk in chunks:
+    print(f"[{chunk.chunk_id}] 标题路径：{chunk.heading_path or '（无标题）'}")
+    print(f"来源段 {chunk.page_start}，偏移 {chunk.start_offset}-{chunk.end_offset}")
+    print(chunk.content)
+```
+
+分块结果入库前可以校验：
+
+```python
+from backend.modules.chunk.validator import validate_chunks
+
+validate_chunks(chunks, ChunkConfig(), document)  # 全部合规返回 None
+```
+
+默认分块规则、字段语义和当前限制详见 `backend/modules/chunk/README.md`。
+
 ### 输出说明
 
 - JSON：保存文件名、来源类型、总段数，以及每段的段序号、原始文本和清洗后文本；Markdown 的每段还包含标题路径和标题层级。
@@ -103,10 +152,10 @@ print(f"TXT：{output_files['txt']}")
 python -m pytest -v
 ```
 
-只运行文档解析模块相关测试：
+只运行文档解析和分块模块相关测试：
 
 ```powershell
-python -m pytest tests/test_models.py tests/test_pdf_parser.py tests/test_markdown_parser.py tests/test_text_cleaner.py tests/test_exporters.py tests/test_pipeline.py -v
+python -m pytest tests/test_models.py tests/test_pdf_parser.py tests/test_markdown_parser.py tests/test_text_cleaner.py tests/test_exporters.py tests/test_pipeline.py tests/test_chunk_models.py tests/test_chunker.py -v
 ```
 
 ## 当前功能限制
@@ -115,7 +164,7 @@ python -m pytest tests/test_models.py tests/test_pdf_parser.py tests/test_markdo
 - 扫描件或纯图片 PDF 暂不支持 OCR。
 - 当前只进行基础格式清洗，不进行语义纠错。
 - Markdown 只识别标准 Markdown 标题（加粗行不当作标题），front matter 不解析为元数据，也不做非 UTF-8 编码的回退解码。
-- 暂未实现文本分块（Chunk）。
+- 分块按字符计数（中英文同一阈值），英文句点不作为句子边界；块不跨页 / 跨节合并，代码块无感知。详见 `backend/modules/chunk/README.md`。
 - 暂未实现 Embedding、向量数据库和 RAG 问答。
 - PDF 复杂排版、表格和跨页段落暂不保证还原。
 
