@@ -4,6 +4,7 @@ from backend.app.document_parser.markdown_parser import extract_markdown_content
 from backend.app.document_parser.models import DocumentContent, PageContent
 from backend.modules.chunk.chunker import ChunkingError, chunk_document
 from backend.modules.chunk.models import ChunkConfig
+from backend.modules.chunk.validator import validate_chunks
 
 
 def make_page(number, text, heading_path="", heading_level=0):
@@ -41,6 +42,8 @@ def assert_chunks_valid(chunks, document):
         assert chunk.chunk_size == len(chunk.content)
         assert chunk.chunk_id == f"{chunk.document_id}::{chunk.chunk_index}"
         assert chunk.chunk_size <= 800
+
+    validate_chunks(chunks, ChunkConfig(), document)
 
 
 def test_chunk_document_rejects_empty_document():

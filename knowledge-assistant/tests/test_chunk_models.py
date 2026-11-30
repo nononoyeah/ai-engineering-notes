@@ -1,10 +1,35 @@
 import pytest
 
+from backend.app.document_parser.models import DocumentContent, PageContent
 from backend.modules.chunk.models import (
     Chunk,
     ChunkConfig,
     ChunkConfigError,
 )
+from backend.modules.chunk.validator import (
+    ChunkValidationError,
+    validate_chunks,
+)
+
+
+def make_page(number, text):
+    return PageContent(page_number=number, text=text, cleaned_text=text)
+
+
+def make_chunk(index, content, start_offset, end_offset, page=1, chunk_size=None):
+    return Chunk(
+        chunk_id=f"doc.pdf::{index}",
+        document_id="doc.pdf",
+        content=content,
+        chunk_index=index,
+        source_type="pdf",
+        source_file="doc.pdf",
+        page_start=page,
+        page_end=page,
+        start_offset=start_offset,
+        end_offset=end_offset,
+        chunk_size=len(content) if chunk_size is None else chunk_size,
+    )
 
 
 def test_chunk_defaults():
@@ -109,3 +134,83 @@ def test_chunk_config_rejects_overlap_not_less_than_size():
 def test_chunk_config_rejects_negative_overlap():
     with pytest.raises(ChunkConfigError, match="chunk_overlap"):
         ChunkConfig(chunk_overlap=-1)
+
+
+def make_document_for_validation(text="正" * 200):
+    return DocumentContent(
+        filename="doc.pdf",
+        total_pages=1,
+        pages=[make_page(1, text)],
+        source_type="pdf",
+    )
+
+
+def test_validate_chunks_accepts_valid_chunks():
+    text = "正" * 200
+    document = make_document_for_validation(text)
+    chunks = [
+        make_chunk(0, text[:100], 0, 100),
+        make_chunk(1, text[100:], 100, 200),
+    ]
+
+    assert validate_chunks(chunks, ChunkConfig(), document) is None
+
+
+def test_validate_chunks_rejects_empty_content():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "", 0, 100)]
+
+    with pytest.raises(ChunkValidationError, match="第 0 块正文为空"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_size_mismatch():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 0, 100, chunk_size=999)]
+
+    with pytest.raises(ChunkValidationError, match="不一致"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_over_limit():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 900, 0, 100, chunk_size=900)]
+
+    with pytest.raises(ChunkValidationError, match="超过大小上限"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_non_continuous_index():
+    text = "正" * 200
+    document = make_document_for_validation(text)
+    chunks = [
+        make_chunk(0, text[:100], 0, 100),
+        make_chunk(2, text[100:], 100, 200),
+    ]
+
+    with pytest.raises(ChunkValidationError, match="序号不连续"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_page_out_of_range():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 0, 100, page=5)]
+
+    with pytest.raises(ChunkValidationError, match="来源段范围不在文档内"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_invalid_offsets():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 150, 300)]
+
+    with pytest.raises(ChunkValidationError, match="偏移量区间无效"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_reversed_offsets():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 150, 50)]
+
+    with pytest.raises(ChunkValidationError, match="偏移量区间无效"):
+        validate_chunks(chunks, ChunkConfig(), document)
