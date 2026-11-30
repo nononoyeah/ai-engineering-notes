@@ -1,8 +1,8 @@
 from backend.app.document_parser.pipeline import process_document
 
 document, output_files = process_document(
-    # file_path="E:\\ai\\ai_explore\\书籍\\AI工程：大模型应用开发实战.pdf",  # 或 "你的笔记.md"
-    file_path="E:\\ai\\ai_explore\\obsidian\\个人知识库 AI 助手\\openspec简介.md",
+    file_path="E:\\ai\\ai_explore\\书籍\\AI工程：大模型应用开发实战.pdf",  # 或 "你的笔记.md"
+    # file_path="E:\\ai\\ai_explore\\obsidian\\个人知识库 AI 助手\\openspec简介.md",
     output_dir="output",
 )
 
