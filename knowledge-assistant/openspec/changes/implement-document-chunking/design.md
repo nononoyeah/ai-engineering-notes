@@ -127,7 +127,7 @@
 
 ### 6. 校验器：独立函数，分块器自检复用
 
-**决定：** `validator.py` 提供 `validate_chunks(chunks, config, document)`：逐块检查正文非空、`chunk_size == len(content)` 且 ≤ 上限、`chunk_index` 从 0 连续、`page_start`/`page_end` 落在文档段范围内、`start_offset`/`end_offset` 落在来源段 `cleaned_text` 长度内且区间有效；违规抛 `ChunkValidationError`，信息指明块序号与违规项。全部通过返回 `None`。
+**决定：** `validator.py` 提供 `validate_chunks(chunks, config, document)`：逐块检查正文非空、`chunk_size == len(content)` 且 ≤ 上限、`chunk_index` 从 0 连续、`page_start`/`page_end` 落在文档段范围内且不跨段（`page_end == page_start`）、`start_offset`/`end_offset` 落在来源段 `cleaned_text` 长度内且区间有效、正文与来源段在偏移区间上的切片一致、`document_id` / `source_file` 与来源文档一致且 `chunk_id` 符合 `{document_id}::序号` 格式（实现评审后补充的来源一致性检查）；违规抛 `ChunkValidationError`，信息指明块序号与违规项。全部通过返回 `None`。
 
 **原因：**
 

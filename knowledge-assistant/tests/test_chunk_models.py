@@ -16,16 +16,27 @@ def make_page(number, text):
     return PageContent(page_number=number, text=text, cleaned_text=text)
 
 
-def make_chunk(index, content, start_offset, end_offset, page=1, chunk_size=None):
+def make_chunk(
+    index,
+    content,
+    start_offset,
+    end_offset,
+    page=1,
+    chunk_size=None,
+    document_id="doc.pdf",
+    source_file="doc.pdf",
+    page_end=None,
+    chunk_id=None,
+):
     return Chunk(
-        chunk_id=f"doc.pdf::{index}",
-        document_id="doc.pdf",
+        chunk_id=f"{document_id}::{index}" if chunk_id is None else chunk_id,
+        document_id=document_id,
         content=content,
         chunk_index=index,
         source_type="pdf",
-        source_file="doc.pdf",
+        source_file=source_file,
         page_start=page,
-        page_end=page,
+        page_end=page if page_end is None else page_end,
         start_offset=start_offset,
         end_offset=end_offset,
         chunk_size=len(content) if chunk_size is None else chunk_size,
@@ -213,4 +224,49 @@ def test_validate_chunks_rejects_reversed_offsets():
     chunks = [make_chunk(0, "正" * 100, 150, 50)]
 
     with pytest.raises(ChunkValidationError, match="偏移量区间无效"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_content_mismatch():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "乙" * 100, 0, 100)]
+
+    with pytest.raises(ChunkValidationError, match="正文与来源文本切片不一致"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_document_id_mismatch():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 0, 100, document_id="other.pdf")]
+
+    with pytest.raises(ChunkValidationError, match="document_id 与来源文档不一致"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_source_file_mismatch():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 0, 100, source_file="other.pdf")]
+
+    with pytest.raises(ChunkValidationError, match="source_file 与来源文档不一致"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_cross_page_range():
+    document = DocumentContent(
+        filename="doc.pdf",
+        total_pages=2,
+        pages=[make_page(1, "正" * 200), make_page(2, "正" * 200)],
+        source_type="pdf",
+    )
+    chunks = [make_chunk(0, "正" * 100, 0, 100, page_end=2)]
+
+    with pytest.raises(ChunkValidationError, match="不支持跨段"):
+        validate_chunks(chunks, ChunkConfig(), document)
+
+
+def test_validate_chunks_rejects_wrong_chunk_id():
+    document = make_document_for_validation()
+    chunks = [make_chunk(0, "正" * 100, 0, 100, chunk_id="wrong-id")]
+
+    with pytest.raises(ChunkValidationError, match="chunk_id 不符合"):
         validate_chunks(chunks, ChunkConfig(), document)

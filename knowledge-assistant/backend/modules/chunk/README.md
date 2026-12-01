@@ -113,13 +113,22 @@ from backend.modules.chunk.validator import validate_chunks
 validate_chunks(chunks, ChunkConfig(), document)  # 全部合规返回 None，违规抛 ChunkValidationError
 ```
 
+`validate_chunks()` 逐块校验以下规则，违规时错误信息指明块序号与违规项：
+
+1. 正文非空，`chunk_size` 与正文长度一致且不超过上限。
+2. 块序号从 0 连续。
+3. 来源段范围在文档段范围内且不跨段（每块只来自一个来源段）。
+4. 偏移量区间在来源段清洗后文本长度内且有效。
+5. 正文与来源段清洗后文本在偏移区间上的切片一致。
+6. `document_id`、`source_file` 与来源文档一致，`chunk_id` 符合 `{document_id}::序号` 格式。
+
 ## 6. 异常说明
 
 | 异常 | 定义位置 | 触发场景 |
 |---|---|---|
 | ChunkConfigError | models.py | 配置自相矛盾（下限大于目标/上限、重叠不小于目标、零或负值） |
 | ChunkingError | chunker.py | 解析结果没有任何可分块内容 |
-| ChunkValidationError | validator.py | 分块结果存在空正文、超上限、序号不连续或偏移越界等违规 |
+| ChunkValidationError | validator.py | 分块结果存在空正文、超上限、序号不连续、偏移越界、正文与来源切片不一致或溯源字段不一致等违规 |
 
 ## 7. 测试
 

@@ -17,6 +17,7 @@
 
 - [x] 3.1 新增 `backend/modules/chunk/validator.py`，实现 `ChunkValidationError` 和 `validate_chunks(chunks, config, document)`：逐块检查正文非空、`chunk_size` 等于正文长度且不超过上限、`chunk_index` 从 0 连续、`page_start`/`page_end` 在文档段范围内、偏移量在来源段清洗后文本长度内且区间有效，全部通过返回 `None`；通过在 `tests/test_chunk_models.py` 中补充用例覆盖合法块列表通过、空正文、超上限、序号不连续、页码越界各自被检出且错误信息指明块序号，并通过执行 `python -m pytest tests/test_chunk_models.py -v` 验证通过。
 - [x] 3.2 在 `tests/test_chunker.py` 的分块结果断言中调用 `validate_chunks()` 作为不变式自检（各分块用例的结果均应通过校验）；通过执行 `python -m pytest tests/test_chunker.py -v` 验证全部用例通过。
+- [x] 3.3 按实现评审意见强化校验器：新增块正文与来源段切片一致性、`document_id` / `source_file` 与来源文档一致性、`page_end == page_start` 不跨段、`chunk_id` 符合 `{document_id}::序号` 格式四类检查；通过在 `tests/test_chunk_models.py` 中补充各自被检出的用例并重跑分块不变式自检，验证 `python -m pytest tests/test_chunk_models.py tests/test_chunker.py -v` 全部通过。
 
 ## 4. 集成验证与项目文档
 
