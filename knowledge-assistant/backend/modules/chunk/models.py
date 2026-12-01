@@ -35,6 +35,15 @@ class ChunkConfig:
 
     def __post_init__(self):
         # shortcut: 长度按字符计，接入 Embedding 后再补 Token 校验
+        for name, value in (
+            ("chunk_size", self.chunk_size),
+            ("chunk_overlap", self.chunk_overlap),
+            ("min_chunk_size", self.min_chunk_size),
+            ("max_chunk_size", self.max_chunk_size),
+        ):
+            # bool 是 int 的子类，必须先于整数判断排除
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ChunkConfigError(f"{name} 必须为整数：{value!r}")
         if self.min_chunk_size <= 0:
             raise ChunkConfigError(
                 f"min_chunk_size 必须为正数：{self.min_chunk_size}"

@@ -93,7 +93,7 @@
 **决定：** 对每个来源段独立执行：
 
 1. `cleaned_text` 为空（PDF 空白页）→ 跳过。
-2. Markdown 段 `heading_level > 0` 且去掉首行标题行后没有剩余正文 → 跳过（只有标题的节不产块，其标题文本已出现在后续子节或父级路径中，语义不丢失）。
+2. Markdown 段 `heading_level > 0` 且清洗后文本剥离首尾空白后只剩标题单行 → 跳过（容忍标题前后的空白行；其标题文本已出现在后续子节或父级路径中，语义不丢失。Setext 写法的纯标题节不识别，属已知限制）。
 3. 段长 ≤ `chunk_size` → 整段单块（短于 `min_chunk_size` 的段也保持单块）。
 4. 段长 > `chunk_size` → 按空行（`\n\n`）切自然段；贪心打包相邻自然段至不超过 `chunk_size` 结算一块；打包结束后的残余片段若低于 `min_chunk_size` 且可并入前块（不超 `max_chunk_size`）则并回，否则独立成块（软下限）。
 5. 单个自然段 > `chunk_size` → 按句子边界拆分后同样贪心打包。句末标点集为 `。！？；` 与 `!?;`，不含英文句点（避免小数、URL、缩写误切）；英文长句由长度兜底。
@@ -116,7 +116,7 @@
 
 **决定：**
 
-- `ChunkConfig` dataclass：`chunk_size=600`、`chunk_overlap=100`、`min_chunk_size=150`、`max_chunk_size=800`，单位字符。构造后立即校验 `0 < min_chunk_size <= chunk_size <= max_chunk_size` 且 `0 <= chunk_overlap < chunk_size`，违规抛 `ChunkConfigError`。
+- `ChunkConfig` dataclass：`chunk_size=600`、`chunk_overlap=100`、`min_chunk_size=150`、`max_chunk_size=800`，单位字符。构造后立即校验所有参数为整数（浮点数、布尔值、`None` 拒绝；`bool` 是 `int` 的子类，必须先于整数判断排除）、`0 < min_chunk_size <= chunk_size <= max_chunk_size` 且 `0 <= chunk_overlap < chunk_size`，违规抛 `ChunkConfigError`。
 - `chunk_document(document, config=None)`：`config` 缺省时用默认配置；`document.pages` 为空或全部段被跳过时抛 `ChunkingError`（"没有可分块内容"）。
 - 异常类定义在 `models.py`（配置）与 `chunker.py`（分块），命名与错误信息风格对齐 `PDFDocumentError`/`MarkdownDocumentError`。
 
@@ -136,7 +136,7 @@
 
 ### 7. 测试策略：内存构造，不落盘
 
-**决定：** 新增 `tests/test_chunk_models.py`（模型默认值、字段语义、配置校验、校验器行为）与 `tests/test_chunker.py`（分块算法行为，覆盖 delta 规范全部场景）。测试直接在内存中构造 `DocumentContent`/`PageContent` 与固定中英文字符串，不写临时文件；一条端到端用例把 `extract_markdown_content()` 的输出直接喂给 `chunk_document()` 验证两模块衔接。
+**决定：** 新增 `tests/test_chunk_models.py`（模型默认值、字段语义、配置校验、校验器行为）与 `tests/test_chunker.py`（分块算法行为，覆盖 delta 规范全部场景）。测试直接在内存中构造 `DocumentContent`/`PageContent` 与固定中英文字符串，不写临时文件；端到端用例把 `extract_markdown_content()` / `extract_pdf_content()`（用 PyMuPDF 写入含 `china-s` 字体中文的临时 PDF）的输出直接喂给 `chunk_document()`，验证解析与分块模块衔接。不变式断言辅助函数接收所用配置，避免与固定参数绑定。
 
 **原因：**
 

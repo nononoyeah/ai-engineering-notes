@@ -79,12 +79,11 @@ def _chunk_page(page: PageContent, config: ChunkConfig) -> list[tuple[int, int]]
 
 
 def _is_heading_only(page: PageContent) -> bool:
-    """判断 Markdown 节是否只有标题行而没有正文。"""
+    """判断 Markdown 节是否只有标题行而没有正文（容忍首尾空白行）。"""
     if page.heading_level <= 0:
         return False
 
-    parts = page.cleaned_text.split("\n", 1)
-    return len(parts) == 1 or not parts[1].strip()
+    return "\n" not in page.cleaned_text.strip()
 
 
 def _split_units(text: str, config: ChunkConfig) -> list[tuple[int, int]]:

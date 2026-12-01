@@ -60,7 +60,7 @@ modules/chunk/
 | min_chunk_size | 150 | 块大小软下限：段内可合并的短片段合并后不低于该值 |
 | max_chunk_size | 800 | 块大小硬上限：任何块不超过该值 |
 
-构造时校验 `0 < min_chunk_size <= chunk_size <= max_chunk_size` 且 `0 <= chunk_overlap < chunk_size`，违规抛 `ChunkConfigError`，错误信息指明具体参数。
+构造时校验所有参数为整数（浮点数、布尔值和 `None` 均拒绝——`bool` 是 `int` 的子类，会被单独排除）、`0 < min_chunk_size <= chunk_size <= max_chunk_size` 且 `0 <= chunk_overlap < chunk_size`，违规抛 `ChunkConfigError`，错误信息指明具体参数。
 
 ## 4. 分块规则
 
@@ -144,4 +144,5 @@ python -m pytest tests/test_chunk_models.py tests/test_chunker.py -v
 2. 英文句点不作为句子边界（避免小数、URL 误切），英文超长段会落在长度硬切边界。
 3. 分块对代码块无感知，超过上限的代码块会被硬切。
 4. PDF 的软换行不重组，段落按空行识别。
-5. `document_id` 暂用文件名，同名文档会冲突，待文档管理模块提供真实 ID。
+5. 纯标题节的跳过基于井号式标题行判断，Setext 写法（下划线式标题）的纯标题节不会被跳过，会产生一个很小的块。
+6. `document_id` 暂用文件名，同名文档会冲突，待文档管理模块提供真实 ID。

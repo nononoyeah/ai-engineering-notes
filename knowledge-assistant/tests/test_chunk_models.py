@@ -147,6 +147,31 @@ def test_chunk_config_rejects_negative_overlap():
         ChunkConfig(chunk_overlap=-1)
 
 
+def test_chunk_config_rejects_non_integer_size():
+    with pytest.raises(ChunkConfigError, match="chunk_size 必须为整数"):
+        ChunkConfig(chunk_size=600.5)
+
+
+def test_chunk_config_rejects_non_integer_overlap():
+    with pytest.raises(ChunkConfigError, match="chunk_overlap 必须为整数"):
+        ChunkConfig(chunk_overlap=10.5)
+
+
+def test_chunk_config_rejects_boolean_min():
+    with pytest.raises(ChunkConfigError, match="min_chunk_size 必须为整数"):
+        ChunkConfig(min_chunk_size=True)
+
+
+def test_chunk_config_rejects_none_overlap():
+    with pytest.raises(ChunkConfigError, match="chunk_overlap 必须为整数"):
+        ChunkConfig(chunk_overlap=None)
+
+
+def test_chunk_config_rejects_zero_max():
+    with pytest.raises(ChunkConfigError, match="chunk_size"):
+        ChunkConfig(max_chunk_size=0)
+
+
 def make_document_for_validation(text="正" * 200):
     return DocumentContent(
         filename="doc.pdf",

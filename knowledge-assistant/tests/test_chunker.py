@@ -1,7 +1,10 @@
 import pytest
 
+import pymupdf
+
 from backend.app.document_parser.markdown_parser import extract_markdown_content
 from backend.app.document_parser.models import DocumentContent, PageContent
+from backend.app.document_parser.pdf_parser import extract_pdf_content
 from backend.modules.chunk.chunker import ChunkingError, chunk_document
 from backend.modules.chunk.models import ChunkConfig
 from backend.modules.chunk.validator import validate_chunks
@@ -30,7 +33,10 @@ def make_sentence(length, body="字"):
     return body * (length - 1) + "。"
 
 
-def assert_chunks_valid(chunks, document):
+def assert_chunks_valid(chunks, document, config=None):
+    if config is None:
+        config = ChunkConfig()
+
     pages = {page.page_number: page for page in document.pages}
 
     assert [chunk.chunk_index for chunk in chunks] == list(range(len(chunks)))
@@ -41,9 +47,9 @@ def assert_chunks_valid(chunks, document):
         assert chunk.content == page.cleaned_text[chunk.start_offset:chunk.end_offset]
         assert chunk.chunk_size == len(chunk.content)
         assert chunk.chunk_id == f"{chunk.document_id}::{chunk.chunk_index}"
-        assert chunk.chunk_size <= 800
+        assert chunk.chunk_size <= config.max_chunk_size
 
-    validate_chunks(chunks, ChunkConfig(), document)
+    validate_chunks(chunks, config, document)
 
 
 def test_chunk_document_rejects_empty_document():
@@ -142,14 +148,21 @@ def test_chunk_document_splits_at_paragraph_boundaries():
 def test_chunk_document_merges_short_pieces_in_section():
     text = "甲" * 60 + "\n\n" + "乙" * 70 + "\n\n" + "丙" * 80
     document = make_document([make_page(1, text)])
+    config = ChunkConfig(
+        chunk_size=200,
+        chunk_overlap=20,
+        min_chunk_size=100,
+        max_chunk_size=300,
+    )
 
-    chunks = chunk_document(document)
+    chunks = chunk_document(document, config)
 
     assert len(chunks) == 1
     assert chunks[0].content == text
-    assert chunks[0].chunk_size == 214
-    assert chunks[0].chunk_size >= 150
-    assert_chunks_valid(chunks, document)
+    assert chunks[0].chunk_size == len(text)
+    assert chunks[0].chunk_size > config.chunk_size
+    assert chunks[0].chunk_size <= config.max_chunk_size
+    assert_chunks_valid(chunks, document, config)
 
 
 def test_chunk_document_merges_small_tail_into_previous_chunk():
@@ -225,6 +238,55 @@ def test_chunk_document_skips_heading_only_section():
     assert_chunks_valid(chunks, document)
 
 
+def test_chunk_document_skips_heading_only_section_with_trailing_blank_lines():
+    document = make_document(
+        [
+            make_page(1, "# 一级标题\n\n\n  \n", "一级标题", 1),
+            make_page(2, "## 二级标题\n\n正文内容。", "一级标题 > 二级标题", 2),
+        ],
+        filename="notes.md",
+        source_type="markdown",
+    )
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 1
+    assert chunks[0].page_start == 2
+    assert chunks[0].content == "## 二级标题\n\n正文内容。"
+    assert_chunks_valid(chunks, document)
+
+
+def test_chunk_document_skips_heading_only_section_with_leading_blank_lines():
+    document = make_document(
+        [
+            make_page(1, "\n\n# 一级标题", "一级标题", 1),
+            make_page(2, "## 二级标题\n\n正文内容。", "一级标题 > 二级标题", 2),
+        ],
+        filename="notes.md",
+        source_type="markdown",
+    )
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 1
+    assert chunks[0].page_start == 2
+    assert_chunks_valid(chunks, document)
+
+
+def test_chunk_document_keeps_section_with_content_right_after_heading():
+    document = make_document(
+        [make_page(1, "## 二级标题\n正文紧跟标题。", "一级标题 > 二级标题", 2)],
+        filename="notes.md",
+        source_type="markdown",
+    )
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 1
+    assert chunks[0].content == "## 二级标题\n正文紧跟标题。"
+    assert_chunks_valid(chunks, document)
+
+
 def test_chunk_document_no_overlap_when_configured_zero():
     text = make_sentence(100) * 9
     document = make_document([make_page(1, text)])
@@ -236,6 +298,54 @@ def test_chunk_document_no_overlap_when_configured_zero():
     assert chunks[0].end_offset == 600
     assert chunks[1].content == text[600:900]
     assert chunks[1].start_offset == 600
+    assert_chunks_valid(chunks, document)
+
+
+def test_chunk_document_overlap_capped_at_section_start():
+    text = "甲" * 60 + "\n\n" + "乙" * 150
+    document = make_document([make_page(1, text)])
+    config = ChunkConfig(
+        chunk_size=200,
+        chunk_overlap=150,
+        min_chunk_size=30,
+        max_chunk_size=400,
+    )
+
+    chunks = chunk_document(document, config)
+
+    assert len(chunks) == 2
+    assert chunks[0].content == "甲" * 60
+    assert chunks[1].start_offset == 0
+    assert chunks[1].content == text
+    assert chunks[1].content.startswith(chunks[0].content)
+    assert_chunks_valid(chunks, document, config)
+
+
+def test_chunk_document_overlap_capped_by_max_size():
+    text = "甲" * 750 + "\n\n" + "乙" * 750
+    document = make_document([make_page(1, text)])
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 2
+    assert chunks[0].chunk_size == 750
+    assert chunks[1].start_offset == 702
+    assert chunks[1].chunk_size == 800
+    assert chunks[1].content == text[702:]
+    assert_chunks_valid(chunks, document)
+
+
+def test_chunk_document_no_overlap_across_sections():
+    document = make_document([make_page(1, "甲" * 900), make_page(2, "乙" * 100)])
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 3
+    assert [chunk.page_start for chunk in chunks] == [1, 1, 2]
+    assert chunks[1].content == "甲" * 400
+    assert chunks[2].start_offset == 0
+    assert chunks[2].content == "乙" * 100
+    assert "甲" not in chunks[2].content
     assert_chunks_valid(chunks, document)
 
 
@@ -285,3 +395,30 @@ def test_chunk_document_end_to_end_with_markdown(tmp_path):
     assert [chunk.chunk_id for chunk in chunks] == ["notes.md::0", "notes.md::1"]
     assert chunks[0].source_type == "markdown"
     assert_chunks_valid(chunks, document)
+
+
+def test_chunk_document_end_to_end_with_pdf(tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+
+    document = pymupdf.open()
+    page1 = document.new_page()
+    page1.insert_text((72, 72), "\n".join(["甲" * 40] * 25), fontname="china-s")
+    page2 = document.new_page()
+    page2.insert_text((72, 72), "Second page")
+    document.save(pdf_path)
+    document.close()
+
+    parsed = extract_pdf_content(pdf_path)
+    chunks = chunk_document(parsed)
+    page1_text = parsed.pages[0].cleaned_text
+
+    assert parsed.source_type == "pdf"
+    assert len(page1_text) == 1024
+    assert len(chunks) == 3
+    assert [chunk.page_start for chunk in chunks] == [1, 1, 2]
+    assert all(chunk.heading_path == "" for chunk in chunks)
+    assert chunks[0].chunk_size == 600
+    assert chunks[0].content == page1_text[:600]
+    assert chunks[1].content == page1_text[500:]
+    assert chunks[2].content == parsed.pages[1].cleaned_text
+    assert_chunks_valid(chunks, parsed)
