@@ -16,13 +16,14 @@ Chunking v1（结构感知分块）已实现并通过两轮评审，但"结构�
 - 新增 `metrics.py` 统一统计：块数量、平均长度、最大长度、Overlap 字符总量、标题路径保留率、来源追溯完整性。
 - 新增 `run_evaluation.py`：从项目根目录运行，输出统一的 JSON 和 Markdown 对比报告到 `output/`；段落/句子完整性、代码块/表格完整性两个人工评估项在报告中留位并附块内容供人工检查。
 - 报告如实记录已知限制：按字符计数、代码块与表格无感知切分、PDF 软换行不重组。
+- 新增 PDF 真实文档评测：入口支持 `--pdf <路径>` 模式，用一本真实技术书（423 页）重复同一对比，报告输出到 `output/chunk_evaluation_pdf.json` 与 `.md`；全书块数过多，块明细采用确定性均匀抽样；PDF 模式重点观察跨页切断、页码溯源和排版噪声。
 
 本次不涉及：
 
 - Embedding 与检索质量对比（等有真实检索数据后评估）。
 - 代码块/表格感知的切分算法（本轮只观察和记录破坏情况）。
 - Chunking v1 算法或参数调整（验证后冻结，不在本轮改）。
-- PDF 文档评测（先用 Markdown，结构对照最清晰；PDF 外推结论需谨慎）。
+- PDF 解析侧的改动（页眉页脚剔除、跨页段落重组——评测只观察并记录，不修复）。
 - `backend/modules/chunk/` 的任何改动。
 
 ## Capabilities
@@ -40,4 +41,5 @@ Chunking v1（结构感知分块）已实现并通过两轮评审，但"结构�
 - **Backend**：`backend/modules/chunk/` 零改动；评测代码全部在 `tests/chunk_evaluation/`。
 - **Tests**：`tests/chunk_evaluation/` 下的文件不使用 `test_` 前缀，pytest 不收集；现有 124 个测试不受影响。
 - **Dependencies**：无新增依赖。
-- **File Output**：报告产物写入 `output/chunk_evaluation.json` 与 `output/chunk_evaluation.md`，不提交到 Git。
+- **File Output**：Markdown 模式报告写入 `output/chunk_evaluation.json` 与 `output/chunk_evaluation.md`，PDF 模式写入 `output/chunk_evaluation_pdf.json` 与 `.md`，均不提交到 Git；PDF 样例路径通过命令行传入本机真实书籍路径，路径本身不入库。
+- **Privacy**：PDF 评测样例为真实出版物，报告中含原文抽样片段，仅保存在本机 `output/` 目录。

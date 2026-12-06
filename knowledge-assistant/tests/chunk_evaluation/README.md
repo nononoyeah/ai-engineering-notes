@@ -10,7 +10,10 @@
 | 固定长度 | 对同一全文按 `chunk_size` 滑窗切分，后块开头包含前块结尾至多 `chunk_overlap` 字符 |
 | 结构感知 | 调用生产分块器 `chunk_document()`：自然段 → 句子 → 长度递归收紧，跳过空白页和仅标题节 |
 
-三策略共用同一份 Markdown 解析结果（`fixtures/evaluation_sample.md`：多级标题、超长段落、代码块、表格，全文 3700+ 字符），保证输入一致。
+三策略共用同一份文档解析结果，保证输入一致。支持两种模式：
+
+- **Markdown 模式**（默认）：自写样例 `fixtures/evaluation_sample.md`（多级标题、超长段落、代码块、表格，全文 3700+ 字符）。
+- **PDF 模式**：`--pdf <路径>` 传入真实 PDF 文档（如一本技术书），块明细按确定性等距规则抽样 12 块/策略（全书块数过多，不适合全量人工评估），报告中会说明 PDF 模式下标题路径保留率对三种策略均为 0% 的原因。
 
 ## 指标口径
 
@@ -30,19 +33,37 @@
 在项目根目录执行：
 
 ```powershell
+# Markdown 模式（自写样例）
 python tests/chunk_evaluation/run_evaluation.py
+
+# PDF 模式（真实文档，路径按本机实际情况传入）
+python tests/chunk_evaluation/run_evaluation.py --pdf "E:\ai\ai_explore\书籍\AI工程：大模型应用开发实战.pdf"
 ```
 
 评测无随机成分，重复运行报告内容一致。
 
 ## 报告位置
 
-- `output/chunk_evaluation.json`：机器可读（样例信息、参数、三策略指标、已知限制）
-- `output/chunk_evaluation.md`：指标对比表、块内容明细、已知限制
+- `output/chunk_evaluation.json` / `chunk_evaluation.md`：Markdown 模式报告
+- `output/chunk_evaluation_pdf.json` / `chunk_evaluation_pdf.md`：PDF 模式报告
+
+两种格式均包含样例信息、参数、三策略指标、已知限制；Markdown 报告另附块内容明细（Markdown 模式为全量，PDF 模式为抽样）。
 
 报告产物不提交到 Git。
 
 ## 说明
 
 - 本目录文件不带 `test_` 前缀，pytest 不会收集；这是评测脚本而非自动化测试。
-- 报告中的已知限制按三条固定列出：字符计数、代码块/表格无感知切分、PDF 软换行不重组（本轮仅 Markdown）。
+- 报告中的已知限制按模式固定列出（Markdown 三条、PDF 四条）。
+
+## 评测结论（Chunking v1 冻结依据）
+
+Markdown 自写样例（8 节，3914 字符）与真实 PDF 技术书（423 页，39.8 万字符）双报告的形态结论：
+
+- 来源追溯：结构感知在两种文档上全部通过 `validate_chunks()`（815 块合规，块可定位到节/页与偏移）；固定长度与整文档 Baseline 无溯源能力。
+- 标题结构：Markdown 上结构感知保留 100% 标题路径；PDF 解析层不产出标题路径，该指标对三种策略均为 0%（解析限制，非分块缺陷）。
+- 切分边界：超长散文段在句子边界切分（块尾均为句末标点）；超长代码块（>800 字符）被长度硬切（样例字典常量被切成 8+2 行）；表格与短代码块整块保留。
+- PDF 已知代价一：422 个内容页中 173 页（41%）页末块以非句末标点结尾，跨页段落被切断。跨页合并留作 v2 立项，用真实检索数据对比裁决。
+- PDF 已知代价二：页眉页脚（版权行、书名、URL）混入块正文，解析层暂不剔除。
+
+依据以上结论冻结 Chunking v1 算法与默认参数（600/100/150/800，单位字符）；v2 候选项（跨页段落合并、页眉页脚剔除、PDF 章节识别）等 Embedding 与检索评测完成后再排序。

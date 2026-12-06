@@ -1,8 +1,8 @@
 """分块策略对比评测的三种策略：整文档 Baseline、固定长度和结构感知。
 
-三策略共用同一份 Markdown 解析结果：各节清洗后文本以空行连接为全文，
-baseline 和 fixed_size 在全文上工作，structure_aware 调用生产分块器。
-记录统一为 ChunkRecord，start / end 是全文坐标，便于指标口径一致。
+三策略共用同一份文档解析结果（Markdown 或 PDF）：各段清洗后文本以空行
+连接为全文，baseline 和 fixed_size 在全文上工作，structure_aware 调用
+生产分块器。记录统一为 ChunkRecord，start / end 是全文坐标，便于指标口径一致。
 """
 
 from dataclasses import dataclass
@@ -96,6 +96,7 @@ def structure_aware_chunks(
 ) -> list[ChunkRecord]:
     """结构感知切分：调用生产分块器 chunk_document() 并转换为统一记录。"""
     full, offsets = build_full_text(document)
+    unit = "节" if document.source_type == "markdown" else "页"
     records: list[ChunkRecord] = []
 
     for chunk in chunk_document(document, config):
@@ -104,7 +105,7 @@ def structure_aware_chunks(
             ChunkRecord(
                 content=chunk.content,
                 heading_path=chunk.heading_path,
-                source=f"第 {chunk.page_start} 节",
+                source=f"第 {chunk.page_start} {unit}",
                 start=base + chunk.start_offset,
                 end=base + chunk.end_offset,
             )
